@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChargeGrid Intelligence — Sprint 2 FIAP</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f5f5f5; padding: 20px; color: #222; }
+    h1 { color: #c0392b; font-size: 22px; margin-bottom: 4px; }
+    .subtitulo { font-size: 13px; color: #666; margin-bottom: 24px; }
+    .titulo-secao { font-size: 14px; font-weight: bold; color: #444; margin-bottom: 10px; margin-top: 20px; }
+
+    .metricas { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+    .metrica { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px 18px; min-width: 130px; }
+    .metrica-label { font-size: 12px; color: #888; margin-bottom: 4px; }
+    .metrica-val { font-size: 24px; font-weight: bold; }
+    .metrica-unidade { font-size: 12px; color: #888; margin-left: 3px; }
+
+    .carregadores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .carregador { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; }
+    .carregador.ativo { border-color: #27ae60; }
+    .car-id { font-size: 12px; color: #888; margin-bottom: 4px; }
+    .car-status { font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+    .car-status.ativo { color: #27ae60; }
+    .car-status.livre { color: #3498db; }
+    .barra-wrap { height: 5px; background: #eee; border-radius: 3px; margin-bottom: 8px; overflow: hidden; }
+    .barra { height: 100%; border-radius: 3px; transition: width 0.6s; }
+    .car-kw { font-size: 18px; font-weight: bold; }
+    .car-usuario { font-size: 11px; color: #888; margin-top: 3px; }
+    .car-cobranca { font-size: 11px; color: #aaa; margin-top: 5px; padding-top: 5px; border-top: 1px solid #f0f0f0; }
+
+    .tarifa-box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; }
+    .tarifa-linha { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid #f5f5f5; }
+    .tarifa-linha:last-child { border: none; font-weight: bold; }
+
+    .ia-box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; }
+    .ia-box p { font-size: 13px; line-height: 1.6; color: #333; }
+
+    .botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; margin-bottom: 20px; }
+    button { padding: 9px 16px; font-size: 13px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+    button:hover { background: #f0f0f0; }
+    button.ativado { background: #c0392b; color: #fff; border-color: #c0392b; }
+
+    .log { background: #222; color: #0f0; font-family: monospace; font-size: 12px; border-radius: 8px; padding: 10px 14px; max-height: 100px; overflow-y: auto; line-height: 1.8; }
+  </style>
+</head>
+<body>
+
+<h1>⚡ ChargeGrid Intelligence</h1>
+<p class="subtitulo">Simulação de gerenciamento inteligente de recarga de veículos elétricos — GoodWe Challenge Sprint 2 / FIAP</p>
+
+<div class="titulo-secao">Resumo do sistema</div>
+<div class="metricas">
+  <div class="metrica">
+    <div class="metrica-label">Demanda atual</div>
+    <div><span class="metrica-val" id="v-dem">0</span><span class="metrica-unidade">kW</span></div>
+  </div>
+  <div class="metrica">
+    <div class="metrica-label">Capacidade total</div>
+    <div><span class="metrica-val">120</span><span class="metrica-unidade">kW</span></div>
+  </div>
+  <div class="metrica">
+    <div class="metrica-label">Veículos ativos</div>
+    <div><span class="metrica-val" id="v-at">0</span><span class="metrica-unidade">/ 6</span></div>
+  </div>
+  <div class="metrica">
+    <div class="metrica-label">Receita acumulada</div>
+    <div><span class="metrica-val" id="v-rec">0,00</span><span class="metrica-unidade">R$</span></div>
+  </div>
+</div>
+
+<div class="titulo-secao">Carregadores</div>
+<div class="carregadores" id="carregadores"></div>
+
+<div class="titulo-secao">Tarifação dinâmica</div>
+<div class="tarifa-box">
+  <div class="tarifa-linha"><span>Horário de pico (08h–10h / 18h–20h)</span><span>R$ 1,80 / kWh</span></div>
+  <div class="tarifa-linha"><span>Horário normal</span><span>R$ 1,20 / kWh</span></div>
+  <div class="tarifa-linha"><span>Energia solar (10h–16h)</span><span>R$ 0,90 / kWh</span></div>
+  <div class="tarifa-linha"><span>Tarifa ativa agora:</span><span id="tarifa-atual" style="color:#c0392b">Normal — R$ 1,20/kWh</span></div>
+</div>
+
+<div class="titulo-secao">Recomendação da IA</div>
+<div class="ia-box"><p id="ia-txt">Analisando o sistema...</p></div>
+
+<div class="botoes">
+  <button onclick="adicionarVeiculo()">+ Conectar veículo</button>
+  <button id="btn-pico" onclick="togglePico()">Simular horário de pico</button>
+  <button id="btn-solar" onclick="toggleSolar()">Simular energia solar</button>
+  <button onclick="reiniciar()">Reiniciar</button>
+</div>
+
+<div class="titulo-secao">Log do sistema</div>
+<div class="log" id="log">Sistema iniciado...<br></div>
+
+<script>
+  let carregadores = [];
+  let receita = 0;
+  let modo = 'normal';
+  let hora = 9;
+  let registrosLog = [];
+
+  const TARIFAS = { pico: 1.80, normal: 1.20, solar: 0.90 };
+
+  function iniciar() {
+    carregadores = [];
+    for (let i = 0; i < 6; i++) {
+      carregadores.push({ id: 'C-0' + (i + 1), status: 'livre', kw: 0, kwh: 0, usuario: null });
+    }
+  }
+
+  function getTarifa() {
+    if (modo === 'pico') return { nome: 'Pico — R$ 1,80/kWh', val: 1.80 };
+    if (modo === 'solar') return { nome: 'Solar — R$ 0,90/kWh', val: 0.90 };
+    if ((hora >= 8 && hora < 10) || (hora >= 18 && hora < 20)) return { nome: 'Pico — R$ 1,80/kWh', val: 1.80 };
+    if (hora >= 10 && hora < 16) return { nome: 'Solar — R$ 0,90/kWh', val: 0.90 };
+    return { nome: 'Normal — R$ 1,20/kWh', val: 1.20 };
+  }
+
+  function distribuirCarga() {
+    const ativos = carregadores.filter(c => c.status === 'ativo');
+    if (ativos.length === 0) return;
+    const capacidade = modo === 'pico' ? 80 : 120;
+    const porVeiculo = Math.min(Math.floor(capacidade / ativos.length), 22);
+    ativos.forEach(c => { c.kw = porVeiculo; });
+  }
+
+  function adicionarLog(msg) {
+    const ts = String(hora).padStart(2, '0') + ':00';
+    registrosLog.unshift('[' + ts + '] ' + msg);
+    if (registrosLog.length > 15) registrosLog.pop();
+    document.getElementById('log').innerHTML = registrosLog.join('<br>');
+  }
+
+  function adicionarVeiculo() {
+    const livre = carregadores.find(c => c.status === 'livre');
+    if (!livre) { adicionarLog('Todos os carregadores estão ocupados!'); return; }
+    const nomes = ['João', 'Maria', 'Pedro', 'Ana', 'Lucas', 'Carla', 'Rafael', 'Bia'];
+    livre.status = 'ativo';
+    livre.usuario = nomes[Math.floor(Math.random() * nomes.length)];
+    livre.kwh = 0;
+    distribuirCarga();
+    adicionarLog('Veículo conectado em ' + livre.id + ' — usuário: ' + livre.usuario);
+    renderizar();
+  }
+
+  function togglePico() {
+    modo = modo === 'pico' ? 'normal' : 'pico';
+    document.getElementById('btn-pico').className = modo === 'pico' ? 'ativado' : '';
+    distribuirCarga();
+    adicionarLog(modo === 'pico' ? 'Pico ativado — carga redistribuída.' : 'Pico desativado.');
+    renderizar();
+  }
+
+  function toggleSolar() {
+    modo = modo === 'solar' ? 'normal' : 'solar';
+    document.getElementById('btn-solar').className = modo === 'solar' ? 'ativado' : '';
+    adicionarLog(modo === 'solar' ? 'Energia solar ativa — tarifa R$0,90/kWh.' : 'Energia solar desativada.');
+    renderizar();
+  }
+
+  function reiniciar() {
+    modo = 'normal'; receita = 0; hora = 9;
+    registrosLog = ['Sistema reiniciado.'];
+    document.getElementById('btn-pico').className = '';
+    document.getElementById('btn-solar').className = '';
+    iniciar();
+    renderizar();
+  }
+
+  function getRecomendacaoIA() {
+    const ativos = carregadores.filter(c => c.status === 'ativo').length;
+    const demanda = carregadores.reduce((s, c) => s + c.kw, 0);
+    const uso = Math.round(demanda / 120 * 100);
+    if (modo === 'pico') return 'Horário de pico detectado! Carga redistribuída entre ' + ativos + ' veículo(s). Uso da rede: ' + uso + '%. Recomendo não conectar novos veículos agora.';
+    if (modo === 'solar') return 'Energia solar ativa! Ótimo momento para carregar. Tarifa mais barata: R$0,90/kWh. ' + ativos + ' veículo(s) aproveitando a geração solar.';
+    if (uso > 70) return 'Atenção: uso da rede em ' + uso + '%. Risco de sobrecarga nos próximos ciclos. Considere redistribuir a carga.';
+    if (ativos === 0) return 'Nenhum veículo conectado. Sistema aguardando. Use o botão acima para simular uma conexão.';
+    return 'Sistema estável. ' + ativos + ' veículo(s) carregando. Uso da rede: ' + uso + '% da capacidade. Nenhuma ação necessária.';
+  }
+
+  function renderizar() {
+    const demanda = carregadores.reduce((s, c) => s + c.kw, 0);
+    const ativos = carregadores.filter(c => c.status === 'ativo').length;
+    const tarifa = getTarifa();
+
+    document.getElementById('v-dem').textContent = Math.round(demanda);
+    document.getElementById('v-at').textContent = ativos;
+    document.getElementById('v-rec').textContent = receita.toFixed(2).replace('.', ',');
+    document.getElementById('tarifa-atual').textContent = tarifa.nome;
+    document.getElementById('ia-txt').textContent = getRecomendacaoIA();
+
+    const grid = document.getElementById('carregadores');
+    grid.innerHTML = '';
+    carregadores.forEach(c => {
+      const pct = c.kw > 0 ? Math.round(c.kw / 22 * 100) : 0;
+      const cor = pct > 75 ? '#e74c3c' : pct > 40 ? '#f39c12' : '#27ae60';
+      grid.innerHTML += `
+        <div class="carregador ${c.status}">
+          <div class="car-id">${c.id}</div>
+          <div class="car-status ${c.status}">${c.status === 'ativo' ? '● Carregando' : '○ Disponível'}</div>
+          <div class="barra-wrap"><div class="barra" style="width:${pct}%;background:${cor}"></div></div>
+          <div class="car-kw">${c.kw > 0 ? c.kw + ' kW' : '—'}</div>
+          <div class="car-usuario">${c.usuario ? 'Usuário: ' + c.usuario : 'Livre'}</div>
+          ${c.status === 'ativo' ? `<div class="car-cobranca">${c.kwh.toFixed(2)} kWh · R$ ${(c.kwh * tarifa.val).toFixed(2)}</div>` : ''}
+        </div>`;
+    });
+  }
+
+  function tick() {
+    hora = hora >= 23 ? 0 : hora + 1;
+    const tarifa = getTarifa();
+    carregadores.forEach(c => {
+      if (c.status === 'ativo') {
+        const consumo = c.kw / 3600 * 60;
+        c.kwh += consumo;
+        receita += consumo * tarifa.val;
+        if (Math.random() < 0.08) {
+          adicionarLog('Sessão encerrada em ' + c.id + ' — R$ ' + (c.kwh * tarifa.val).toFixed(2));
+          c.status = 'livre'; c.kw = 0; c.kwh = 0; c.usuario = null;
+          distribuirCarga();
+        }
+      } else if (Math.random() < 0.12) {
+        const nomes = ['Rafael', 'Bia', 'Felipe', 'Camila', 'Thiago', 'Paula'];
+        c.status = 'ativo';
+        c.usuario = nomes[Math.floor(Math.random() * nomes.length)];
+        c.kwh = 0;
+        distribuirCarga();
+        adicionarLog('Novo veículo em ' + c.id + ' — ' + c.usuario);
+      }
+    });
+    renderizar();
+  }
+
+  iniciar();
+  registrosLog = ['Sistema iniciado. Aguardando conexões...'];
+  renderizar();
+  setInterval(tick, 3000);
+</script>
+</body>
+</html>
